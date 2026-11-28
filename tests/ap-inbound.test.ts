@@ -9,6 +9,7 @@ import {
   isFollowedActor, saveRemotePost, updateRemotePost, deleteRemotePost, remoteFeed,
 } from '../lib/ap-inbound'
 import { sql, fedifySql, ensureSchema } from '../lib/db'
+import { MAX_COMMENT_DEPTH } from '../lib/queries'
 
 describe('isBlockedActor', () => {
   const env = (v: string) => { process.env.AP_BLOCKED_DOMAINS = v }
@@ -106,6 +107,21 @@ describe.skipIf(!process.env.DATABASE_URL)('inbound writes', () => {
     expect(deep?.parentId).not.toBe(top!.parentId)
     const [child] = await sql<{ id: string }[]>`select id from comments where remote_object = 'https://m.example/n/2'`
     expect(deep).toEqual({ postId, parentId: child.id })
+  })
+
+  it('stops nesting at the depth cap: deeper replies land as siblings', async () => {
+    const url = (i: number) => `https://m.example/chain/${i}`
+    let parentId: string | null = null
+    for (let i = 0; i < MAX_COMMENT_DEPTH + 4; i++) {
+      await saveRemoteComment({ postId, parentId, handle: 'd@m.example', body: `c${i}`, remoteActor: 'https://m.example/users/d', remoteObject: url(i) })
+      parentId = (await placeReply({ kind: 'remote', objectId: url(i) }))!.parentId
+    }
+    const [{ depth }] = await sql<{ depth: number }[]>`
+      with recursive up as (
+        select id, parent_id, 0 as d from comments where remote_object = ${url(MAX_COMMENT_DEPTH + 3)}
+        union all select c.id, c.parent_id, up.d + 1 from comments c join up on c.id = up.parent_id)
+      select max(d)::int as depth from up`
+    expect(depth).toBe(MAX_COMMENT_DEPTH)
   })
 
   it('is idempotent on redelivery', async () => {

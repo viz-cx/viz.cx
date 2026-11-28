@@ -3,6 +3,7 @@ import type { ParseUriResult } from '@fedify/fedify'
 import { Article, Note } from '@fedify/vocab'
 import { sql } from './db'
 import { isId } from './ids'
+import { replyParent } from './queries'
 import type { RemoteFollowing, RemotePost } from './types'
 
 // --- pure -------------------------------------------------------------------
@@ -71,7 +72,7 @@ export function classifyReplyTarget(parsed: ParseUriResult | null, url: string):
 
 type ParentRow = { id: string; postId: string }
 
-// Threads nest freely, same as POST /api/comments: a reply hangs off the comment it answers.
+// Same rule as POST /api/comments: a reply hangs off the comment it answers, up to the depth cap.
 export async function placeReply(target: ReplyTarget): Promise<{ postId: string; parentId: string | null } | null> {
   if (target.kind === 'post') {
     if (!isId(target.postId)) return null
@@ -86,7 +87,7 @@ export async function placeReply(target: ReplyTarget): Promise<{ postId: string;
   } else {
     ;[parent] = await sql<ParentRow[]>`select id, post_id from comments where remote_object = ${target.objectId} and deleted_at is null`
   }
-  return parent ? { postId: parent.postId, parentId: parent.id } : null
+  return parent ? { postId: parent.postId, parentId: await replyParent(parent.id) } : null
 }
 
 // remote_object is uniquely indexed, so a remote retry after our 500 is a no-op.

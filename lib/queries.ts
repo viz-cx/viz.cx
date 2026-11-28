@@ -57,3 +57,15 @@ export const karmaOf = async (account: string) => (await sql<{ postKarma: number
       from posts where author = ${account} and status = 'published' and deleted_at is null) p,
     (select coalesce(sum(score), 0)::int as karma, coalesce(sum(award_count), 0)::int as n, coalesce(sum(award_viz), 0)::float8 as viz
       from comments where author = ${account} and remote_actor is null and deleted_at is null) c`)[0]
+// Deepest level a comment may sit at (top-level = 0). Bounds the recursive render and the thread walk.
+export const MAX_COMMENT_DEPTH = 8
+// Parent for a reply to comment `id`: the comment itself, or at the depth cap
+// its own parent, so the reply lands beside it instead of going deeper.
+export const replyParent = async (id: string): Promise<string | null> => {
+  const [r] = await sql<{ parentId: string | null; depth: number }[]>`
+    with recursive up as (
+      select id, parent_id, 0 as d from comments where id = ${id}
+      union all select c.id, c.parent_id, up.d + 1 from comments c join up on c.id = up.parent_id)
+    select (select parent_id from comments where id = ${id}) as parent_id, max(d)::int as depth from up`
+  return r.depth >= MAX_COMMENT_DEPTH ? r.parentId : id
+}
