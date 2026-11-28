@@ -4,6 +4,7 @@ import { getSessionAccount } from '@/lib/session'
 import { validateComment } from '@/lib/comment-io'
 import { rateLimit } from '@/lib/rate-limit'
 import { announceComment } from '@/lib/ap-send'
+import { replyParent } from '@/lib/queries'
 import type { CommentDoc, Post } from '@/lib/types'
 export async function POST(req: NextRequest) {
   const author = await getSessionAccount()
@@ -18,7 +19,7 @@ export async function POST(req: NextRequest) {
   if (v.parentId) {
     const [parent] = await sql<{ id: string }[]>`select id from comments where id = ${v.parentId} and post_id = ${post.id} and deleted_at is null`
     if (!parent) return NextResponse.json({ error: 'bad parent' }, { status: 400 })
-    parentId = parent.id
+    parentId = await replyParent(parent.id)
   }
   const [c] = await sql<CommentDoc[]>`insert into comments (post_id, author, parent_id, body) values (${post.id}, ${author}, ${parentId}, ${v.body}) returning *`
   await announceComment(c, post)
