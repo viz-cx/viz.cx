@@ -156,4 +156,13 @@ create table if not exists community_members (
 create index if not exists community_members_account_idx on community_members (account);
 alter table posts add column if not exists community text references communities(name);
 create index if not exists posts_community_idx on posts (community, created_at desc) where community is not null;
+-- One-time Voice ("V" protocol) import, lib/voice-import.ts. voice_block = chain
+-- block of the source op; (author, voice_block) is what viz://@acc/block/ resolves to.
+alter table posts add column if not exists voice_block bigint;
+alter table comments add column if not exists voice_block bigint;
+create unique index if not exists posts_voice_idx on posts (author, voice_block) where voice_block is not null;
+create unique index if not exists comments_voice_idx on comments (author, voice_block) where voice_block is not null;
+create table if not exists voice_import (id boolean primary key default true check (id), seq bigint not null default 0, done boolean not null default false);
+-- Effective Voice object per op, so edit/append events can rebuild a row. Drop with the import route.
+create table if not exists voice_src (account text not null, block bigint not null, src jsonb not null, primary key (account, block));
 `
