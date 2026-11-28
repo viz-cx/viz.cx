@@ -2,8 +2,8 @@ import { describe, it, expect, afterAll, beforeAll, vi, afterEach } from 'vitest
 import { sql, ensureSchema } from '../lib/db'
 import { findByUrl, karmaOf, listPosts, parseListing } from '../lib/queries'
 import { isAdmin, modOf, validateCommunityInput } from '../lib/communities'
-import { refreshAwards, storeAwards } from '../lib/award-cache'
-import { castVote } from '../lib/votes'
+import { refreshAwards } from '../lib/award-cache'
+import { stubChain } from './chain-stub'
 
 it('parseListing falls back to hot / all time / page 1', () => {
   expect(parseListing({ sort: 'x', t: 'x', page: '-3' })).toEqual({ sort: 'hot', t: 'all', page: 1 })
@@ -52,17 +52,20 @@ describe.skipIf(!process.env.DATABASE_URL)('aggregator (db)', () => {
     expect(await modOf(null, 'agg-owner')).toBe(false)
   })
   it('findByUrl returns the best-voted submission of a link', async () => {
-    await castVote('post', b, 'agg-voter1', 1)
+    stubChain(['agg-voter1'], [], 0.5)
+    await refreshAwards('post', b)
     expect((await findByUrl('https://agg.example/x'))?.slug).toBe('b')
     expect(await findByUrl('https://agg.example/none')).toBeNull()
   })
   it('caches award totals from the indexer and ranks by them', async () => {
-    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ count: 2, total_viz: 1.5 }) })
-    vi.stubGlobal('fetch', fetchMock)
-    expect(await refreshAwards('post', a)).toEqual({ count: 2, totalViz: 1.5 })
-    expect(decodeURIComponent(String(fetchMock.mock.calls[0][0]))).toContain(`receiver=${U}&memo=viz.cx/@${U}/a`)
+    const fetchMock = stubChain(['agg-voter1', 'agg-voter2'], [], 1.5)
+    expect(await refreshAwards('post', a)).toEqual({ count: 2, totalViz: 1.5, score: 2 })
     await refreshAwards('comment', comment)
-    expect(decodeURIComponent(String(fetchMock.mock.calls[1][0]))).toContain(`memo=viz.cx/@${U}/a#c-${comment}`)
+    const urls = fetchMock.mock.calls.map(c => decodeURIComponent(String(c[0])))
+    // one call per side, both with the item's memo
+    expect(urls[0]).toContain(`receiver=${U}&memo=viz.cx/@${U}/a`)
+    expect(urls[1]).toContain(`receiver=cx.id&memo=viz.cx/@${U}/a`)
+    expect(urls[2]).toContain(`receiver=${U}&memo=viz.cx/@${U}/a#c-${comment}`)
     const mine = sql`author = ${U}`
     expect((await listPosts(mine, 1, 20, { sort: 'awarded' })).map(p => p.slug)[0]).toBe('a')
     expect(await refreshAwards('post', '999999999999')).toBeNull()
@@ -78,7 +81,8 @@ describe.skipIf(!process.env.DATABASE_URL)('aggregator (db)', () => {
     await sql`delete from posts where id in ${sql([big, small, stale])}`   // keep the karma test's sums clean
   })
   it('a failed award lookup never zeroes the cache', async () => {
-    await storeAwards('post', a, { count: 0, totalViz: null })
+    stubChain(null, null)
+    expect(await refreshAwards('post', a)).toBe('unavailable')
     expect((await sql`select award_count from posts where id = ${a}`)[0].awardCount).toBe(2)
   })
   it('time window limits top, not new', async () => {
@@ -88,7 +92,7 @@ describe.skipIf(!process.env.DATABASE_URL)('aggregator (db)', () => {
     expect((await listPosts(mine, 1, 20, { sort: 'new', t: 'week' })).map(p => p.id)).toContain(old)
   })
   it('karma sums votes and awards over posts and comments', async () => {
-    await castVote('comment', comment, 'agg-voter1', 1)
-    expect(await karmaOf(U)).toEqual({ postKarma: 1, commentKarma: 1, awards: 4, awardViz: 3 })
+    // b: 1 voter / 0.5 VIZ; a and its comment: 2 voters / 1.5 VIZ each
+    expect(await karmaOf(U)).toEqual({ postKarma: 3, commentKarma: 2, awards: 5, awardViz: 3.5 })
   })
 })

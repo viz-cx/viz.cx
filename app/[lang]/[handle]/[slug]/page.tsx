@@ -11,7 +11,7 @@ import { reactionCounts } from '@/lib/ap-inbound'
 import AwardButton from '@/components/award-button'
 import Comments from '@/components/comments'
 import ActionButton from '@/components/action-button'
-import { storeAwards } from '@/lib/award-cache'
+import { refreshAwards } from '@/lib/award-cache'
 import { isAdmin, modOf } from '@/lib/communities'
 import Link from 'next/link'
 type Params = Promise<{ lang: string; handle: string; slug: string }>
@@ -39,8 +39,8 @@ export default async function PostPage({ params }: { params: Params }) {
   const reactions = await reactionCounts(post.id)
   const mine = await myVote('post', post.id, me)
   const isMod = await modOf(post.community, me)
-  // Every view re-syncs the cached totals that listings sort and rank by.
-  if (totals.count !== post.awardCount || totals.totalViz !== post.awardViz) await storeAwards('post', post.id, totals)
+  // A view that sees new awards re-syncs the cached votes and totals that listings rank by.
+  if (totals.ok && (totals.count !== post.awardCount || (totals.totalViz !== null && totals.totalViz !== post.awardViz))) await refreshAwards('post', post.id)
   return (
     <article>
       <div className="flex gap-3">
