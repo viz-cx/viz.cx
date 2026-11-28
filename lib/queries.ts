@@ -22,13 +22,11 @@ export const parseListing = (q: { sort?: string; t?: string; page?: string }): {
   t: (WINDOWS as string[]).includes(q.t ?? '') ? q.t as Window : 'all',
   page: Math.max(1, Math.floor(Number(q.page)) || 1),
 })
-// An on-chain award costs the awarder real VIZ energy, so it outweighs a free vote.
-// shortcut: hot rank is computed per row at query time (no index), switch to a stored rank column when posts outgrow a seq scan.
 const ORDER: Record<Sort, Fragment> = {
   new: sql`created_at desc`,
   top: sql`score desc, created_at desc`,
   awarded: sql`award_viz desc, award_count desc, created_at desc`,
-  hot: sql`(score + 3 * award_count + 1) / power(extract(epoch from now() - created_at) / 3600 + 2, 1.5) desc, created_at desc`,
+  hot: sql`hot desc, created_at desc`,   // generated column, see lib/schema.ts
 }
 const SINCE: Record<Window, Fragment> = {
   day: sql`and created_at > now() - interval '1 day'`, week: sql`and created_at > now() - interval '7 days'`,

@@ -20,7 +20,7 @@ const post: Post = {
   blocks: { blocks: [{ type: 'paragraph', data: { text: 'Hi <b>there</b>' } }] },
   tags: ['viz', 'fediverse'], excerpt: 'Hi there', coverImage: null, status: 'published',
   createdAt: new Date('2026-09-18T10:00:00Z'), updatedAt: new Date('2026-09-18T11:00:00Z'), deletedAt: null,
-  url: null, score: 0, community: null, awardCount: 0, awardViz: 0,
+  url: null, score: 0, ups: 0, downs: 0, community: null, awardCount: 0, awardViz: 0,
 }
 
 async function tagNames(o: Article) {
@@ -61,7 +61,7 @@ describe('noteOf', () => {
   const c: CommentDoc = {
     id: '7', postId: '42', author: 'alice', parentId: null, body: 'nice\npost & <script>',
     createdAt: new Date('2026-09-18T12:00:00Z'), deletedAt: null,
-    remoteActor: null, remoteHandle: null, remoteObject: null, score: 0, awardCount: 0, awardViz: 0,
+    remoteActor: null, remoteHandle: null, remoteObject: null, score: 0, ups: 0, downs: 0, awardCount: 0, awardViz: 0,
   }
   it('escapes the body, keeps newlines, anchors the human url', () => {
     const n = noteOf(ctx, c, post, new URL('https://viz.cx/ap/posts/42'))

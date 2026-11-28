@@ -6,12 +6,13 @@ import VoteButtons from '@/components/vote-buttons'
 import { hostOf } from '@/components/post-card'
 import { renderBlocks } from '@/lib/render'
 import { getSessionAccount } from '@/lib/session'
-import { awardMemo, fetchAwardTotals } from '@/lib/awards'
+import { awardMemo, fetchAwardTotals, DOWNVOTE_ACCOUNT } from '@/lib/awards'
+import { needsRefresh } from '@/lib/votes'
 import { reactionCounts } from '@/lib/ap-inbound'
 import AwardButton from '@/components/award-button'
 import Comments from '@/components/comments'
 import ActionButton from '@/components/action-button'
-import { storeAwards } from '@/lib/award-cache'
+import { refreshAwards } from '@/lib/award-cache'
 import { isAdmin, modOf } from '@/lib/communities'
 import Link from 'next/link'
 type Params = Promise<{ lang: string; handle: string; slug: string }>
@@ -35,16 +36,19 @@ export default async function PostPage({ params }: { params: Params }) {
   if (!r) notFound()
   const { post, lang } = r
   const me = await getSessionAccount()
-  const totals = await fetchAwardTotals(awardMemo(post), post.author)
+  const [totals, downTotals] = await Promise.all([
+    fetchAwardTotals(awardMemo(post), post.author),
+    post.author === DOWNVOTE_ACCOUNT ? null : fetchAwardTotals(awardMemo(post), DOWNVOTE_ACCOUNT),
+  ])
   const reactions = await reactionCounts(post.id)
   const mine = await myVote('post', post.id, me)
   const isMod = await modOf(post.community, me)
-  // Every view re-syncs the cached totals that listings sort and rank by.
-  if (totals.count !== post.awardCount || totals.totalViz !== post.awardViz) await storeAwards('post', post.id, totals)
+  // A view that sees new awards re-syncs the cached votes and totals that listings rank by.
+  if (needsRefresh(post, totals, downTotals)) await refreshAwards('post', post.id)
   return (
     <article>
       <div className="flex gap-3">
-        <VoteButtons kind="post" id={post.id} score={post.score} myVote={mine} lang={lang} />
+        <VoteButtons kind="post" id={post.id} score={post.score} myVote={mine} lang={lang} author={post.author} memo={awardMemo(post)} />
         <div className="min-w-0">
           <h1 className="text-3xl font-bold">{post.title}</h1>
           {post.url && <p className="mt-1 break-all text-sm"><a href={post.url} target="_blank" rel="noopener noreferrer nofollow ugc" className="underline">{hostOf(post.url)} ↗</a></p>}

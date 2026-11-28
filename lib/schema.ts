@@ -127,6 +127,17 @@ alter table posts add column if not exists award_count integer not null default 
 alter table posts add column if not exists award_viz double precision not null default 0;
 alter table comments add column if not exists award_count integer not null default 0;
 alter table comments add column if not exists award_viz double precision not null default 0;
+-- Distinct on-chain voters per side (lib/award-cache.ts); score = ups - downs.
+alter table posts add column if not exists ups integer not null default 0;
+alter table posts add column if not exists downs integer not null default 0;
+alter table comments add column if not exists ups integer not null default 0;
+alter table comments add column if not exists downs integer not null default 0;
+-- Reddit hot: 10x the votes is worth 2 days (172800s) of freshness.
+-- "at time zone 'UTC'" keeps the expression immutable, which a generated column needs.
+alter table posts add column if not exists hot double precision generated always as (
+  sign(score) * log(greatest(abs(score), 1)::double precision)
+  + extract(epoch from created_at at time zone 'UTC') / 172800.0) stored;
+create index if not exists posts_hot_idx on posts (hot desc);
 -- Communities. The owner is always a moderator; other mods are members with role 'mod'.
 create table if not exists communities (
   name text primary key check (name ~ '^[a-z0-9_]{3,21}$'),

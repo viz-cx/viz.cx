@@ -7,7 +7,7 @@ import { useWallet } from '@/lib/wallet'
 import { t, langHref } from '@/lib/i18n'
 import type { Lang } from '@/lib/types'
 import { fmtViz } from '@/lib/awards'
-import { awardAccount } from '@/lib/award-broadcast'
+import { awardAccount, syncAwards } from '@/lib/award-broadcast'
 
 const PRESETS = [10, 25, 50, 100]
 
@@ -37,10 +37,7 @@ export default function AwardButton({ receiver, memo, target, lang, totals, comp
       if (!account || !key) throw new Error('wallet key unavailable')
       await awardAccount(toWif(key), account, receiver, clampedPct, memo)
       setOpen(false)
-      // The indexer only sees irreversible blocks, so the new total lands some
-      // seconds after the broadcast: re-read now and twice more.
-      const sync = () => fetch('/api/awards/refresh', { method: 'POST', body: JSON.stringify(target) }).then(() => router.refresh()).catch(() => {})
-      sync(); setTimeout(sync, 20_000); setTimeout(sync, 90_000)
+      syncAwards(target, () => router.refresh())
     } catch (e) { setErr(e instanceof Error ? e.message : 'failed') } finally { setBusy(false) }
   }
 

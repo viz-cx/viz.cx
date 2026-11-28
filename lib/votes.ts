@@ -1,36 +1,39 @@
-import { sql } from './db'
 import { isId } from './ids'
+import { DOWNVOTE_ACCOUNT, type AwardTotals } from './awards'
 
 export type VoteKind = 'post' | 'comment'
-export function validateVote(input: unknown): { kind: VoteKind; id: string; value: -1 | 0 | 1 } | null {
+export function validateTarget(input: unknown): { kind: VoteKind; id: string } | null {
   if (typeof input !== 'object' || input === null) return null
   const b = input as Record<string, unknown>
   if (b.kind !== 'post' && b.kind !== 'comment') return null
   if (!isId(b.id)) return null
-  if (b.value !== -1 && b.value !== 0 && b.value !== 1) return null
-  return { kind: b.kind, id: b.id, value: b.value }
+  return { kind: b.kind, id: b.id }
 }
 
-// One vote per account per target; 0 clears it. Returns the new score, or null
-// when the target is not votable (missing, deleted, or an unpublished post).
-export async function castVote(kind: VoteKind, id: string, account: string, value: -1 | 0 | 1): Promise<number | null> {
-  return sql.begin(async tx => {
-    // Row lock first: concurrent voters queue here, so each recount below sees
-    // every earlier vote and the stored score cannot drift from the votes table.
-    // A no-op UPDATE rather than SELECT ... FOR UPDATE: it takes the table's
-    // write lock up front. Upgrading to it later deadlocks against the boot-time
-    // DDL in ensureSchema, i.e. a vote cast during a deploy would fail.
-    const [target] = kind === 'post'
-      ? await tx`update posts set score = score where id = ${id} and status = 'published' and deleted_at is null returning id`
-      : await tx`update comments set score = score where id = ${id} and deleted_at is null returning id`
-    if (!target) return null
-    if (value === 0) await tx`delete from votes where kind = ${kind} and target_id = ${id} and account = ${account}`
-    else await tx`insert into votes (kind, target_id, account, value) values (${kind}, ${id}, ${account}, ${value})
-      on conflict (kind, target_id, account) do update set value = excluded.value`
-    const [{ score }] = await tx<{ score: number }[]>`
-      update ${tx(kind === 'post' ? 'posts' : 'comments')}
-      set score = (select coalesce(sum(value), 0) from votes where kind = ${kind} and target_id = ${id})
-      where id = ${id} returning score`
-    return score
-  })
+// Turns the chain's two awarder lists (to the author, to DOWNVOTE_ACCOUNT) into
+// one vote per account. Self-awards do not count, and an account that awarded
+// both ways cancels itself out. An item authored by DOWNVOTE_ACCOUNT has one
+// receiver for both directions, so every award to it is an upvote.
+export function tallyVotes(up: string[], down: string[], author: string): { ups: string[]; downs: string[] } {
+  const u = new Set(up), d = new Set(author === DOWNVOTE_ACCOUNT ? [] : down)
+  u.delete(author); d.delete(author)
+  return { ups: [...u].filter(a => !d.has(a)), downs: [...d].filter(a => !u.has(a)) }
+}
+
+// Whether a post view should re-sync the cached votes: the chain shows a voter
+// or a total the cache lacks. A downvote moves no author-side number, so the
+// voter tally is compared too. `down` is null when the author is DOWNVOTE_ACCOUNT.
+export function needsRefresh(post: { author: string; awardCount: number; awardViz: number; ups: number; downs: number }, up: AwardTotals, down: AwardTotals | null): boolean {
+  if (!up.ok || (down && !down.ok)) return false
+  const { ups, downs } = tallyVotes(up.initiators, down?.initiators ?? [], post.author)
+  return up.count !== post.awardCount || (up.totalViz !== null && up.totalViz !== post.awardViz) || ups.length !== post.ups || downs.length !== post.downs
+}
+
+// Reddit's "best": lower bound of the Wilson interval on the upvote share at
+// 80% confidence, so 9 up / 1 down outranks a lone upvote.
+export function wilson(ups: number, downs: number): number {
+  const n = ups + downs
+  if (n === 0) return 0
+  const z = 1.2816, p = ups / n
+  return (p + z * z / (2 * n) - z * Math.sqrt((p * (1 - p) + z * z / (4 * n)) / n)) / (1 + z * z / n)
 }

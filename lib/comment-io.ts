@@ -1,4 +1,5 @@
 import { isId } from './ids'
+import { wilson } from './votes'
 export function validateComment(input: unknown): { postId: string; body: string; parentId?: string } | null {
   if (typeof input !== 'object' || input === null) return null
   const b = input as Record<string, unknown>
@@ -23,10 +24,10 @@ export const canDeleteComment = (
 // Children grouped under their parent id, best first (oldest first among
 // equals). A deleted comment stays only while a live reply still hangs off it,
 // so a thread keeps its shape; dead branches are dropped whole.
-export function threadOf<C extends { id: string; parentId: string | null; score: number; createdAt: Date; deletedAt: Date | null }>(all: C[]): Map<string | null, C[]> {
+export function threadOf<C extends { id: string; parentId: string | null; ups: number; downs: number; createdAt: Date; deletedAt: Date | null }>(all: C[]): Map<string | null, C[]> {
   const by = new Map<string | null, C[]>()
   for (const c of all) by.set(c.parentId, [...(by.get(c.parentId) ?? []), c])
   const live = (c: C): boolean => c.deletedAt === null || (by.get(c.id) ?? []).some(live)
-  for (const [k, list] of by) by.set(k, list.filter(live).sort((a, b) => b.score - a.score || a.createdAt.getTime() - b.createdAt.getTime()))
+  for (const [k, list] of by) by.set(k, list.filter(live).sort((a, b) => wilson(b.ups, b.downs) - wilson(a.ups, a.downs) || a.createdAt.getTime() - b.createdAt.getTime()))
   return by
 }

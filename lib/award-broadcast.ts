@@ -68,3 +68,12 @@ export async function awardAccount(
     .sign(wif)
     .broadcast()
 }
+
+// The indexer counts an award once it is in a head block and prices it once the
+// block is irreversible, so the cached totals land some seconds after the
+// broadcast: have the server re-read now and twice more. keepalive lets the
+// first re-read survive the tab closing right after the click.
+export function syncAwards(target: { kind: 'post' | 'comment'; id: string }, refresh: () => void): void {
+  const sync = () => fetch('/api/awards/refresh', { method: 'POST', body: JSON.stringify(target), keepalive: true }).then(refresh).catch(() => {})
+  sync(); setTimeout(sync, 20_000); setTimeout(sync, 90_000)
+}
