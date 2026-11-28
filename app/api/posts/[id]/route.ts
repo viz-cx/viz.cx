@@ -28,7 +28,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
   // lang and slug are immutable after creation — changing them breaks award memos and inbound links
   // postgres.js double-encodes a JSON.stringify'd value bound to ::jsonb — sql.json binds the jsonb OID directly
   const [post] = await sql<Post[]>`update posts set title = ${input.title}, blocks = ${sql.json(blocks as unknown as JSONValue)}, tags = ${input.tags}::text[],
-    excerpt = ${excerptOf(blocks)}, status = ${input.status}, updated_at = now() where id = ${auth.post.id} returning *`
+    excerpt = ${excerptOf(blocks)}, url = ${input.url}, status = ${input.status}, updated_at = now() where id = ${auth.post.id} returning *`
   // draft→published is a Create; published→draft retracts with a Delete.
   const was = auth.post.status, now = post.status
   if (was === 'draft' && now === 'published') await announcePost(post, 'create')

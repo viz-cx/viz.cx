@@ -29,8 +29,9 @@ export default async function FeedPage({ params }: { params: Promise<{ lang: str
   const me = await getSessionAccount()
   if (!me) redirect(langHref(lang, '/login'))
   const authors = (await sql<{ following: string }[]>`select following from follows where follower = ${me}`).map(f => f.following)
+  const joined = (await sql<{ community: string }[]>`select community from community_members where account = ${me}`).map(m => m.community)
   const [local, remote, following] = await Promise.all([
-    listPosts(sql`${publicPostFilter(lang)} and author = any(${authors}::text[])`, 1, 50),
+    listPosts(sql`${publicPostFilter(lang)} and (author = any(${authors}::text[]) or community = any(${joined}::text[]))`, 1, 50, { me }),
     remoteFeed(me, 50),
     listFollowing(me),
   ])

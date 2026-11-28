@@ -94,7 +94,7 @@ describe.skipIf(!process.env.DATABASE_URL)('inbound writes', () => {
     await sql.end(); await fedifySql.end()
   })
 
-  it('flattens a reply-to-a-reply onto the top-level parent', async () => {
+  it('nests a reply-to-a-reply under the reply', async () => {
     expect(await placeReply({ kind: 'post', postId })).toEqual({ postId, parentId: null })
     await saveRemoteComment({ postId, parentId: null, handle: 'a@m.example', body: 'top',
       remoteActor: 'https://m.example/users/a', remoteObject: 'https://m.example/n/1' })
@@ -102,8 +102,10 @@ describe.skipIf(!process.env.DATABASE_URL)('inbound writes', () => {
     expect(top).toEqual({ postId, parentId: expect.any(String) })
     await saveRemoteComment({ ...top!, handle: 'b@m.example', body: 'child',
       remoteActor: 'https://m.example/users/b', remoteObject: 'https://m.example/n/2' })
-    // reply to the child → still a child of the same top-level comment
-    expect(await placeReply({ kind: 'remote', objectId: 'https://m.example/n/2' })).toEqual(top)
+    const deep = await placeReply({ kind: 'remote', objectId: 'https://m.example/n/2' })
+    expect(deep?.parentId).not.toBe(top!.parentId)
+    const [child] = await sql<{ id: string }[]>`select id from comments where remote_object = 'https://m.example/n/2'`
+    expect(deep).toEqual({ postId, parentId: child.id })
   })
 
   it('is idempotent on redelivery', async () => {

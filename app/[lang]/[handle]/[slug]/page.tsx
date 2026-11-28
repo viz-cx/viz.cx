@@ -1,13 +1,18 @@
 import { notFound } from 'next/navigation'
 import type { Metadata } from 'next'
 import { isLang, langHref, t } from '@/lib/i18n'
-import { parseHandle, getPost } from '@/lib/queries'
+import { parseHandle, getPost, myVote } from '@/lib/queries'
+import VoteButtons from '@/components/vote-buttons'
+import { hostOf } from '@/components/post-card'
 import { renderBlocks } from '@/lib/render'
 import { getSessionAccount } from '@/lib/session'
 import { awardMemo, fetchAwardTotals } from '@/lib/awards'
 import { reactionCounts } from '@/lib/ap-inbound'
 import AwardButton from '@/components/award-button'
 import Comments from '@/components/comments'
+import ActionButton from '@/components/action-button'
+import { storeAwards } from '@/lib/award-cache'
+import { isAdmin, modOf } from '@/lib/communities'
 import Link from 'next/link'
 type Params = Promise<{ lang: string; handle: string; slug: string }>
 async function load(params: Params) {
@@ -32,21 +37,37 @@ export default async function PostPage({ params }: { params: Params }) {
   const me = await getSessionAccount()
   const totals = await fetchAwardTotals(awardMemo(post), post.author)
   const reactions = await reactionCounts(post.id)
+  const mine = await myVote('post', post.id, me)
+  const isMod = await modOf(post.community, me)
+  // Every view re-syncs the cached totals that listings sort and rank by.
+  if (totals.count !== post.awardCount || totals.totalViz !== post.awardViz) await storeAwards('post', post.id, totals)
   return (
     <article>
-      <h1 className="text-3xl font-bold">{post.title}</h1>
-      <p className="mt-1 text-sm opacity-60">
-        <Link href={langHref(lang, `/@${post.author}`)}>@{post.author}</Link> · {post.createdAt.toISOString().slice(0, 10)}
-      </p>
+      <div className="flex gap-3">
+        <VoteButtons kind="post" id={post.id} score={post.score} myVote={mine} lang={lang} />
+        <div className="min-w-0">
+          <h1 className="text-3xl font-bold">{post.title}</h1>
+          {post.url && <p className="mt-1 break-all text-sm"><a href={post.url} target="_blank" rel="noopener noreferrer nofollow ugc" className="underline">{hostOf(post.url)} ↗</a></p>}
+          <p className="mt-1 flex flex-wrap gap-x-2 text-sm opacity-60">
+            {post.community && <Link href={langHref(lang, `/c/${post.community}`)} className="font-semibold">c/{post.community}</Link>}
+            <Link href={langHref(lang, `/@${post.author}`)}>@{post.author}</Link>
+            <span>{post.createdAt.toISOString().slice(0, 10)}</span>
+            {me && (me === post.author || isAdmin(me)) &&
+              <ActionButton url={`/api/posts/${post.id}`} method="DELETE" label={t(lang, 'post.delete')} confirmText={t(lang, 'confirm.sure')} redirectTo={langHref(lang, `/@${post.author}`)} className="hover:opacity-100" />}
+            {isMod && post.community &&
+              <ActionButton url={`/api/communities/${post.community}/posts/${post.id}`} method="DELETE" label={t(lang, 'post.removeFromCommunity')} confirmText={t(lang, 'confirm.sure')} className="hover:opacity-100" />}
+          </p>
+        </div>
+      </div>
       <div className="prose prose-invert mt-6" dangerouslySetInnerHTML={{ __html: renderBlocks(post.blocks) }} />
       <p className="mt-6 text-sm opacity-60">{post.tags.map(tag => <Link key={tag} href={langHref(lang, `/tag/${tag}`)} className="mr-2">#{tag}</Link>)}</p>
-      <AwardButton post={post} lang={lang} totals={totals} />
+      <AwardButton receiver={post.author} memo={awardMemo(post)} target={{ kind: 'post', id: post.id }} lang={lang} totals={totals} />
       {(reactions.likes > 0 || reactions.boosts > 0) && (
         <p className="mt-2 text-sm opacity-60">
           {t(lang, 'post.fediverse').replace('{likes}', String(reactions.likes)).replace('{boosts}', String(reactions.boosts))}
         </p>
       )}
-      <Comments postId={post.id} lang={lang} me={me} />
+      <Comments post={post} lang={lang} me={me} isMod={isMod} />
     </article>
   )
 }

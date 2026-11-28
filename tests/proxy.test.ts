@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { NextRequest } from 'next/server'
 import { appProxy, proxy, config } from '../proxy'
+import { ensureSchema } from '../lib/db'
 
 // Host comes from the header, not the URL — kamal-proxy forwards the original
 // Host, and proxy.ts reads req.headers.get('host').
@@ -50,7 +51,9 @@ describe('the exported proxy is the Fedify-wrapped one', () => {
     const res = await proxy(req('https://viz.cx/.well-known/nodeinfo', 'viz.cx'))
     expect(res.headers.get('x-middleware-rewrite')).toBeNull()
   })
-  it('answers WebFinger on path alone, without a jrd Accept header', async () => {
+  // WebFinger looks the account up, so this one needs the DB and its schema.
+  it.skipIf(!process.env.DATABASE_URL)('answers WebFinger on path alone, without a jrd Accept header', async () => {
+    await ensureSchema()
     const res = await proxy(req('https://viz.cx/.well-known/webfinger?resource=acct:x@viz.cx', 'viz.cx'))
     expect(res.headers.get('x-middleware-rewrite')).toBeNull()
   })

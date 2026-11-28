@@ -16,5 +16,18 @@ describe('validatePostInput', () => {
     expect(validatePostInput({ ...ok, blocks: { blocks: Array(101).fill({ type: 'paragraph', data: { text: 'x' } }) } })).toBeNull()
     expect(validatePostInput({ ...ok, blocks: { blocks: [{ type: 'paragraph', data: { text: 'x'.repeat(120_000) } }] } })).toBeNull()
   })
+  it('keeps an http(s) link, drops a blank one, rejects other schemes', () => {
+    expect(validatePostInput({ ...ok, url: ' https://example.com/a?b=1 ' })?.url).toBe('https://example.com/a?b=1')
+    expect(validatePostInput({ ...ok, url: '  ' })?.url).toBeNull()
+    expect(validatePostInput(ok)?.url).toBeNull()
+    expect(validatePostInput({ ...ok, url: 'javascript:alert(1)' })).toBeNull()
+    expect(validatePostInput({ ...ok, url: 'not a url' })).toBeNull()
+  })
+  it('strips tracking params from links and validates the community name', () => {
+    expect(validatePostInput({ ...ok, url: 'https://example.com/a?utm_source=x&id=7&fbclid=z' })?.url).toBe('https://example.com/a?id=7')
+    expect(validatePostInput({ ...ok, community: 'viz_dev' })?.community).toBe('viz_dev')
+    expect(validatePostInput(ok)?.community).toBeNull()
+    expect(validatePostInput({ ...ok, community: 'No Spaces' })).toBeNull()
+  })
   it('defaults status to draft when absent', () => expect(validatePostInput({ ...ok, status: undefined })?.status).toBe('draft'))
 })

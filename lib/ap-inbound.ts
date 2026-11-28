@@ -69,10 +69,9 @@ export function classifyReplyTarget(parsed: ParseUriResult | null, url: string):
 
 // --- writes -----------------------------------------------------------------
 
-type ParentRow = { id: string; postId: string; parentId: string | null }
+type ParentRow = { id: string; postId: string }
 
-// One level of nesting, the same rule POST /api/comments enforces: a reply to a
-// child becomes a sibling of that child.
+// Threads nest freely, same as POST /api/comments: a reply hangs off the comment it answers.
 export async function placeReply(target: ReplyTarget): Promise<{ postId: string; parentId: string | null } | null> {
   if (target.kind === 'post') {
     if (!isId(target.postId)) return null
@@ -83,11 +82,11 @@ export async function placeReply(target: ReplyTarget): Promise<{ postId: string;
   let parent: ParentRow | undefined
   if (target.kind === 'comment') {
     if (!isId(target.id)) return null
-    ;[parent] = await sql<ParentRow[]>`select id, post_id, parent_id from comments where id = ${target.id} and deleted_at is null`
+    ;[parent] = await sql<ParentRow[]>`select id, post_id from comments where id = ${target.id} and deleted_at is null`
   } else {
-    ;[parent] = await sql<ParentRow[]>`select id, post_id, parent_id from comments where remote_object = ${target.objectId} and deleted_at is null`
+    ;[parent] = await sql<ParentRow[]>`select id, post_id from comments where remote_object = ${target.objectId} and deleted_at is null`
   }
-  return parent ? { postId: parent.postId, parentId: parent.parentId ?? parent.id } : null
+  return parent ? { postId: parent.postId, parentId: parent.id } : null
 }
 
 // remote_object is uniquely indexed, so a remote retry after our 500 is a no-op.
