@@ -42,3 +42,18 @@ export async function refreshAwards(kind: 'post' | 'comment', id: string): Promi
     return { count: up.count, totalViz: up.totalViz, score: ups.length - downs.length }
   })
 }
+
+// Rebuilds every item's votes from the chain. No blanket wipe: an item whose
+// read failed keeps what it had and is reported, so a re-run finishes the job.
+// shortcut: sequential, two API calls per item in one request; move to a background job if the item count makes the request time out.
+export async function rebuildVotes(): Promise<{ refreshed: number; failed: string[] }> {
+  const targets = await sql<{ kind: 'post' | 'comment'; id: string }[]>`
+    select 'post' as kind, id from posts where status = 'published' and deleted_at is null
+    union all select 'comment', id from comments where deleted_at is null and remote_actor is null`
+  const failed: string[] = []
+  for (const { kind, id } of targets) if (await refreshAwards(kind, id) === 'unavailable') failed.push(`${kind}:${id}`)
+  // Fediverse comments have no VIZ account, so they can hold no on-chain votes.
+  await sql`delete from votes v using comments c where v.kind = 'comment' and v.target_id = c.id and c.remote_actor is not null`
+  await sql`update comments set score = 0, ups = 0, downs = 0 where remote_actor is not null and (score, ups, downs) <> (0, 0, 0)`
+  return { refreshed: targets.length - failed.length, failed }
+}

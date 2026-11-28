@@ -1,7 +1,7 @@
 import { describe, it, expect, afterAll, afterEach, beforeAll, vi } from 'vitest'
 import { sql, ensureSchema } from '../lib/db'
 import { tallyVotes, validateTarget, wilson } from '../lib/votes'
-import { refreshAwards } from '../lib/award-cache'
+import { rebuildVotes, refreshAwards } from '../lib/award-cache'
 import { DOWNVOTE_ACCOUNT } from '../lib/awards'
 import { listPosts } from '../lib/queries'
 import { stubChain } from './chain-stub'
@@ -78,6 +78,21 @@ describe.skipIf(!process.env.DATABASE_URL)('votes mirror the chain', () => {
     expect(await refreshAwards('comment', remote)).toBeNull()
     expect(await refreshAwards('comment', '999999999999')).toBeNull()
     expect(fetchMock).not.toHaveBeenCalled()
+  })
+  // Runs over the whole table; assertions look only at this file's rows.
+  it('rebuildVotes replaces stale free votes and clears votes on fediverse comments', async () => {
+    await sql`insert into votes (kind, target_id, account, value) values ('post', ${a}, 'voter-old', 1), ('comment', ${remote}, 'voter-old', 1)`
+    await sql`update comments set score = 5 where id = ${remote}`
+    stubChain(null, null)
+    expect((await rebuildVotes()).failed).toContain(`post:${a}`)
+    expect((await state(a)).votes.map(v => v.account)).toContain('voter-old')   // a failed read wipes nothing
+    stubChain(['voter1'])
+    expect((await rebuildVotes()).failed).toEqual([])
+    expect(await state(a)).toMatchObject({ post: { score: 1 }, votes: [{ account: 'voter1', value: 1 }] })
+    expect((await sql`select score from comments where id = ${remote}`)[0].score).toBe(0)
+    expect((await sql`select 1 from votes where kind = 'comment' and target_id = ${remote}`).length).toBe(0)
+    stubChain(['voter1', 'voter2'], ['voter3']); await refreshAwards('post', a)
+    stubChain(Array.from({ length: 8 }, (_, i) => `voter-c${i}`)); await refreshAwards('post', b)
   })
   it('lists by top with the viewer\'s own vote and a comment count', async () => {
     const rows = await listPosts(sql`author = 'vote-test' and status = 'published'`, 1, 20, { sort: 'top', me: 'voter2' })
