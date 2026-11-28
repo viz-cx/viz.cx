@@ -20,7 +20,8 @@ it('normalizeVoice folds long names and rejects encrypted objects', () => {
   expect(normalizeVoice({ t: 'e', d: 'U2FsdGVkX1...' })).toBeNull()
   expect(normalizeVoice(null)).toBeNull()
   // The Voice client stores text entity-encoded; decode once, keep unknown entities.
-  expect(normalizeVoice({ d: { t: 'a &#x28;b&#x29; &#95; &amp;lt; &bogus;' } })?.d.t).toBe('a (b) _ &lt; &bogus;')
+  expect(normalizeVoice({ d: { t: 'a &#x28;b&#x29; &#95; &mdash; &bogus;' } })?.d.t).toBe('a (b) _ — &bogus;')
+  expect(normalizeVoice({ d: { t: 'x&&#x23;x26;y &#x23;ru' } })?.d.t).toBe('x&y #ru')   // double-encoded on chain
 })
 
 it('voiceToPost: a note becomes paragraphs with an escaped, clipped first-line title', () => {
