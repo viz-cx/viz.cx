@@ -14,12 +14,17 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object
 const str = (v: unknown) => typeof v === 'string' ? v.trim() : ''
 const clip = (s: string, n: number) => s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s
 const firstLine = (s: string) => s.split('\n').find(l => l.trim())?.trim() ?? ''
-// The Voice client stores text entity-encoded (`&#x28;` for `(`); decode once so our own escaping is the only one.
-const NAMED: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0' }
-const decode = (s: string) => s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e: string) => {
+// The Voice client stores text entity-encoded (`&#x28;` for `(`), sometimes twice
+// (`&&#x23;x26;` for `&`): decode to a fixed point so our own escaping is the only one.
+const NAMED: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0', mdash: '—', ndash: '–', laquo: '«', raquo: '»', hellip: '…' }
+const decodeOnce = (s: string) => s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e: string) => {
   const n = e[0] !== '#' ? NaN : e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : Number(e.slice(1))
   return e[0] === '#' ? (n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : m) : NAMED[e.toLowerCase()] ?? m
 })
+const decode = (s: string) => {
+  for (let i = 0; i < 3; i++) { const next = decodeOnce(s); if (next === s) break; s = next }
+  return s
+}
 
 /** null for anything unreadable, including encrypted objects (their `d` is a string). */
 export function normalizeVoice(o: unknown): VoiceObj | null {
