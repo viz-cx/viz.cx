@@ -34,3 +34,12 @@ export async function castVote(kind: VoteKind, id: string, account: string, valu
     return score
   })
 }
+
+// Reddit's "best": lower bound of the Wilson interval on the upvote share at
+// 80% confidence, so 9 up / 1 down outranks a lone upvote.
+export function wilson(ups: number, downs: number): number {
+  const n = ups + downs
+  if (n === 0) return 0
+  const z = 1.2816, p = ups / n
+  return (p + z * z / (2 * n) - z * Math.sqrt((p * (1 - p) + z * z / (4 * n)) / n)) / (1 + z * z / n)
+}

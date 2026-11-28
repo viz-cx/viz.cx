@@ -6,7 +6,7 @@ export interface Post {
   id: string; author: string; slug: string; lang: Lang; title: string
   blocks: EditorDoc; tags: string[]; excerpt: string; coverImage: string | null
   status: 'draft' | 'published'; createdAt: Date; updatedAt: Date; deletedAt: Date | null
-  url: string | null; score: number; community: string | null; awardCount: number; awardViz: number
+  url: string | null; score: number; ups: number; downs: number; community: string | null; awardCount: number; awardViz: number
   commentCount?: number; myVote?: number | null   // only from listPosts
 }
 // remote* are set only for comments that arrived over ActivityPub. For those,
@@ -15,7 +15,7 @@ export interface CommentDoc {
   id: string; postId: string; author: string; parentId: string | null; body: string
   createdAt: Date; deletedAt: Date | null
   remoteActor: string | null; remoteHandle: string | null; remoteObject: string | null
-  score: number; awardCount: number; awardViz: number; myVote?: number | null
+  score: number; ups: number; downs: number; awardCount: number; awardViz: number; myVote?: number | null
 }
 export interface Community { name: string; title: string; description: string; owner: string; createdAt: Date }
 export interface Follow { follower: string; following: string; createdAt: Date }

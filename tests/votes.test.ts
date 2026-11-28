@@ -1,6 +1,6 @@
 import { describe, it, expect, afterAll, beforeAll } from 'vitest'
 import { sql, ensureSchema } from '../lib/db'
-import { castVote, validateVote } from '../lib/votes'
+import { castVote, validateVote, wilson } from '../lib/votes'
 import { listPosts } from '../lib/queries'
 
 describe('validateVote', () => {
@@ -10,6 +10,13 @@ describe('validateVote', () => {
     expect(validateVote({ kind: 'post', id: '1; drop', value: 1 })).toBeNull()
     expect(validateVote({ kind: 'post', id: '1', value: 2 })).toBeNull()
   })
+})
+
+it('wilson: no votes is 0, more evidence beats a lone upvote, downs pull it down', () => {
+  expect(wilson(0, 0)).toBe(0)
+  expect(wilson(9, 1)).toBeGreaterThan(wilson(1, 0))
+  expect(wilson(10, 0)).toBeGreaterThan(wilson(10, 5))
+  expect(wilson(1, 0)).toBeCloseTo(0.378, 2)
 })
 
 // Needs a real Postgres, like schema.test.ts.

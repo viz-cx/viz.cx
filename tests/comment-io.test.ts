@@ -33,10 +33,14 @@ describe('canDeleteComment', () => {
 
 describe('threadOf', () => {
   const c = (id: string, parentId: string | null, score = 0, deleted = false) =>
-    ({ id, parentId, score, createdAt: new Date(Number(id) * 1000), deletedAt: deleted ? new Date() : null })
+    ({ id, parentId, score, ups: score, downs: 0, createdAt: new Date(Number(id) * 1000), deletedAt: deleted ? new Date() : null })
   it('orders siblings best first, then oldest first', () => {
     const t = threadOf([c('1', null), c('2', null, 5), c('3', null)])
     expect(t.get(null)!.map(x => x.id)).toEqual(['2', '1', '3'])
+  })
+  it('ranks by confidence, not raw score: 9 up 1 down beats a lone upvote', () => {
+    const t = threadOf([{ ...c('1', null), ups: 1 }, { ...c('2', null), ups: 9, downs: 1 }])
+    expect(t.get(null)!.map(x => x.id)).toEqual(['2', '1'])
   })
   it('keeps a deleted comment only while a live reply hangs off it', () => {
     const t = threadOf([c('1', null, 0, true), c('2', '1', 0, true), c('3', '2'), c('4', null, 0, true), c('5', '4', 0, true)])

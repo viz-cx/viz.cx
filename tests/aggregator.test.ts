@@ -65,9 +65,17 @@ describe.skipIf(!process.env.DATABASE_URL)('aggregator (db)', () => {
     expect(decodeURIComponent(String(fetchMock.mock.calls[1][0]))).toContain(`memo=viz.cx/@${U}/a#c-${comment}`)
     const mine = sql`author = ${U}`
     expect((await listPosts(mine, 1, 20, { sort: 'awarded' })).map(p => p.slug)[0]).toBe('a')
-    // 2 awards outrank b's single vote in hot
-    expect((await listPosts(mine, 1, 20, { sort: 'hot' })).map(p => p.slug)[0]).toBe('a')
     expect(await refreshAwards('post', '999999999999')).toBeNull()
+  })
+  it('hot: 10x the votes is worth two days of freshness', async () => {
+    const big = await mk('h-big'), small = await mk('h-small'), stale = await mk('h-stale', { age: '3 days' })
+    await sql`update posts set score = 10 where id in ${sql([big, stale])}`
+    await sql`update posts set score = 1 where id = ${small}`
+    const hot = (await listPosts(sql`author = ${U}`, 1, 20, { sort: 'hot' })).map(p => p.slug).filter(s => s.startsWith('h-'))
+    expect(hot).toEqual(['h-big', 'h-small', 'h-stale'])
+    const [r] = await sql<{ hot: number; e: number }[]>`select hot, extract(epoch from created_at)::float8 / 172800 as e from posts where id = ${old}`
+    expect(r.hot).toBeCloseTo(r.e, 6)
+    await sql`delete from posts where id in ${sql([big, small, stale])}`   // keep the karma test's sums clean
   })
   it('a failed award lookup never zeroes the cache', async () => {
     await storeAwards('post', a, { count: 0, totalViz: null })

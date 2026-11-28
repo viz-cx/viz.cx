@@ -12,7 +12,7 @@ import ActionButton from './action-button'
 export default async function Comments({ post, lang, me, isMod }: { post: Pick<Post, 'id' | 'author' | 'slug'>; lang: Lang; me: string | null; isMod: boolean }) {
   // Deleted rows come along (body blanked) so a thread keeps its shape; threadOf drops the dead branches.
   const all = await sql<CommentDoc[]>`select c.id, c.post_id, c.author, c.parent_id, c.created_at, c.deleted_at, c.remote_actor, c.remote_handle, c.remote_object,
-      c.score, c.award_count, c.award_viz, case when c.deleted_at is null then c.body else '' end as body,
+      c.score, c.ups, c.downs, c.award_count, c.award_viz, case when c.deleted_at is null then c.body else '' end as body,
       (select v.value from votes v where v.kind = 'comment' and v.target_id = c.id and v.account = ${me}) as my_vote
     from comments c where c.post_id = ${post.id}`
   const tree = threadOf(all)
