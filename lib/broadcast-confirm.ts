@@ -43,6 +43,10 @@ export class BroadcastUnconfirmedError extends Error {
   }
 }
 
+// True when the transaction was handed to the node and may be on chain even
+// though we never saw it confirmed: a retry could then spend twice.
+export const maybeSent = (e: unknown): boolean => e instanceof BroadcastUnconfirmedError;
+
 const ASSET_RE = /^(-?\d+(?:\.\d+)?)\s+([A-Z]+)$/;
 
 function isPlainObject(v: unknown): v is Record<string, unknown> {

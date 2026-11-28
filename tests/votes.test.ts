@@ -1,6 +1,6 @@
 import { describe, it, expect, afterAll, afterEach, beforeAll, vi } from 'vitest'
 import { sql, ensureSchema } from '../lib/db'
-import { tallyVotes, validateTarget, wilson } from '../lib/votes'
+import { needsRefresh, tallyVotes, validateTarget, wilson } from '../lib/votes'
 import { rebuildVotes, refreshAwards } from '../lib/award-cache'
 import { DOWNVOTE_ACCOUNT } from '../lib/awards'
 import { listPosts } from '../lib/queries'
@@ -16,6 +16,19 @@ it('validateTarget accepts only post/comment and a numeric id', () => {
 it('tallyVotes: the author and anyone who voted both ways count on neither side', () => {
   expect(tallyVotes(['a', 'b', 'author'], ['b', 'c'], 'author')).toEqual({ ups: ['a'], downs: ['c'] })
   expect(tallyVotes(['a'], ['a'], DOWNVOTE_ACCOUNT)).toEqual({ ups: ['a'], downs: [] })   // same receiver: all upvotes
+})
+
+it('needsRefresh: a post view re-syncs for a new voter on either side, never on a failed read', () => {
+  const post = { author: 'alice', awardCount: 1, awardViz: 2, ups: 1, downs: 0 }
+  const t = (initiators: string[], ok = true, totalViz: number | null = 2) => ({ count: initiators.length, totalViz, initiators, ok })
+  expect(needsRefresh(post, t(['bob']), t([]))).toBe(false)
+  expect(needsRefresh(post, t(['bob']), t(['carol']))).toBe(true)            // a downvote moves no author-side number
+  expect(needsRefresh(post, t(['bob', 'dave']), t([]))).toBe(true)
+  expect(needsRefresh(post, t(['bob'], true, 3), t([]))).toBe(true)          // priced total caught up
+  expect(needsRefresh(post, t(['bob'], true, null), t([]))).toBe(false)      // unpriced: keep the cache
+  expect(needsRefresh(post, t([], false), t(['carol']))).toBe(false)
+  expect(needsRefresh(post, t(['bob']), t([], false))).toBe(false)
+  expect(needsRefresh({ ...post, author: 'cx.id' }, t(['bob']), null)).toBe(false)
 })
 
 it('wilson: no votes is 0, more evidence beats a lone upvote, downs pull it down', () => {

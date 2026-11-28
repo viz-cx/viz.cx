@@ -7,6 +7,7 @@ import { t, langHref } from '@/lib/i18n'
 import type { Lang } from '@/lib/types'
 import { VOTE_ENERGY_PCT, voteReceiver } from '@/lib/awards'
 import { awardAccount, syncAwards } from '@/lib/award-broadcast'
+import { maybeSent } from '@/lib/broadcast-confirm'
 
 // A vote is an on-chain award: up to the author, down to the tech account. It
 // cannot be undone or flipped, so both arrows lock once this account has voted.
@@ -34,8 +35,11 @@ export default function VoteButtons({ kind, id, score, myVote, lang, row = false
       await awardAccount(toWif(key), account, receiver, VOTE_ENERGY_PCT, memo)
       syncAwards({ kind, id }, () => router.refresh())
     } catch (e) {
-      sent.current = false
-      setState(prev); setErr(e instanceof Error ? e.message : 'failed')
+      setErr(e instanceof Error ? e.message : 'failed')
+      // Sent but unconfirmed: it may well be on chain, so stay locked (a retry
+      // would spend twice) and let the server's re-read settle the real state.
+      if (maybeSent(e)) syncAwards({ kind, id }, () => router.refresh())
+      else { sent.current = false; setState(prev) }
     } finally { setBusy(false) }
   }
   const btn = (dir: 1 | -1) => {

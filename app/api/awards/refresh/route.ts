@@ -8,7 +8,7 @@ import { refreshAwards } from '@/lib/award-cache'
 export async function POST(req: NextRequest) {
   const account = await getSessionAccount()
   if (!account) return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
-  if (!rateLimit(`award-refresh:${account}`, 30, 60_000)) return NextResponse.json({ error: 'rate limited' }, { status: 429 })
+  if (!rateLimit(`award-refresh:${account}`, 120, 60_000)) return NextResponse.json({ error: 'rate limited' }, { status: 429 })
   const v = validateTarget(await req.json().catch(() => null))
   if (!v) return NextResponse.json({ error: 'invalid target' }, { status: 400 })
   const totals = await refreshAwards(v.kind, v.id)

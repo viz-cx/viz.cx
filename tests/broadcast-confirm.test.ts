@@ -122,3 +122,10 @@ describe('watchForOp', () => {
     expect(stream.statusHandlers.size).toBe(0)
   })
 })
+
+it('maybeSent: only an unconfirmed broadcast may already be on chain', async () => {
+  const { maybeSent, BroadcastUnconfirmedError } = await import('../lib/broadcast-confirm')
+  expect(maybeSent(new BroadcastUnconfirmedError())).toBe(true)
+  expect(maybeSent(new Error('wallet key unavailable'))).toBe(false)
+  expect(maybeSent('nope')).toBe(false)
+})

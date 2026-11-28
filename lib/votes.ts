@@ -1,5 +1,5 @@
 import { isId } from './ids'
-import { DOWNVOTE_ACCOUNT } from './awards'
+import { DOWNVOTE_ACCOUNT, type AwardTotals } from './awards'
 
 export type VoteKind = 'post' | 'comment'
 export function validateTarget(input: unknown): { kind: VoteKind; id: string } | null {
@@ -18,6 +18,15 @@ export function tallyVotes(up: string[], down: string[], author: string): { ups:
   const u = new Set(up), d = new Set(author === DOWNVOTE_ACCOUNT ? [] : down)
   u.delete(author); d.delete(author)
   return { ups: [...u].filter(a => !d.has(a)), downs: [...d].filter(a => !u.has(a)) }
+}
+
+// Whether a post view should re-sync the cached votes: the chain shows a voter
+// or a total the cache lacks. A downvote moves no author-side number, so the
+// voter tally is compared too. `down` is null when the author is DOWNVOTE_ACCOUNT.
+export function needsRefresh(post: { author: string; awardCount: number; awardViz: number; ups: number; downs: number }, up: AwardTotals, down: AwardTotals | null): boolean {
+  if (!up.ok || (down && !down.ok)) return false
+  const { ups, downs } = tallyVotes(up.initiators, down?.initiators ?? [], post.author)
+  return up.count !== post.awardCount || (up.totalViz !== null && up.totalViz !== post.awardViz) || ups.length !== post.ups || downs.length !== post.downs
 }
 
 // Reddit's "best": lower bound of the Wilson interval on the upvote share at

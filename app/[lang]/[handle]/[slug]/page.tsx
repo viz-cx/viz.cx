@@ -6,7 +6,8 @@ import VoteButtons from '@/components/vote-buttons'
 import { hostOf } from '@/components/post-card'
 import { renderBlocks } from '@/lib/render'
 import { getSessionAccount } from '@/lib/session'
-import { awardMemo, fetchAwardTotals } from '@/lib/awards'
+import { awardMemo, fetchAwardTotals, DOWNVOTE_ACCOUNT } from '@/lib/awards'
+import { needsRefresh } from '@/lib/votes'
 import { reactionCounts } from '@/lib/ap-inbound'
 import AwardButton from '@/components/award-button'
 import Comments from '@/components/comments'
@@ -35,12 +36,15 @@ export default async function PostPage({ params }: { params: Params }) {
   if (!r) notFound()
   const { post, lang } = r
   const me = await getSessionAccount()
-  const totals = await fetchAwardTotals(awardMemo(post), post.author)
+  const [totals, downTotals] = await Promise.all([
+    fetchAwardTotals(awardMemo(post), post.author),
+    post.author === DOWNVOTE_ACCOUNT ? null : fetchAwardTotals(awardMemo(post), DOWNVOTE_ACCOUNT),
+  ])
   const reactions = await reactionCounts(post.id)
   const mine = await myVote('post', post.id, me)
   const isMod = await modOf(post.community, me)
   // A view that sees new awards re-syncs the cached votes and totals that listings rank by.
-  if (totals.ok && (totals.count !== post.awardCount || (totals.totalViz !== null && totals.totalViz !== post.awardViz))) await refreshAwards('post', post.id)
+  if (needsRefresh(post, totals, downTotals)) await refreshAwards('post', post.id)
   return (
     <article>
       <div className="flex gap-3">
