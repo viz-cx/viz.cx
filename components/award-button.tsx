@@ -6,10 +6,10 @@ import { wif as toWif } from '@viz-cx/core'
 import { useWallet } from '@/lib/wallet'
 import { t, langHref } from '@/lib/i18n'
 import type { Lang } from '@/lib/types'
+import { fmtViz } from '@/lib/awards'
 import { awardAccount } from '@/lib/award-broadcast'
 
 const PRESETS = [10, 25, 50, 100]
-export const fmtViz = (n: number): string => String(Math.round(n * 1000) / 1000)
 
 export default function AwardButton({ receiver, memo, target, lang, totals, compact = false }: {
   receiver: string

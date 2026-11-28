@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { langHref, t } from '@/lib/i18n'
 import type { Lang, Post } from '@/lib/types'
 import VoteButtons from './vote-buttons'
-import { fmtViz } from './award-button'
+import { fmtViz } from '@/lib/awards'
 // Stored URLs passed validatePostInput (http/https only), so they are safe in an href.
 export const hostOf = (url: string): string => new URL(url).hostname.replace(/^www\./, '')
 export default function PostCard({ post, lang, linked = true, actions }: { post: Post; lang: Lang; linked?: boolean; actions?: React.ReactNode }) {

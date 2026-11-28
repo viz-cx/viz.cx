@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation'
 import { isLang, t } from '@/lib/i18n'
 import { parseHandle, publicPostFilter, listPosts, karmaOf } from '@/lib/queries'
-import { fmtViz } from '@/components/award-button'
+import { fmtViz } from '@/lib/awards'
 import { getSessionAccount } from '@/lib/session'
 import { sql } from '@/lib/db'
 import PostCard from '@/components/post-card'

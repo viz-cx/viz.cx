@@ -5,6 +5,9 @@ export function awardMemo(post: { author: string; slug: string }, commentId?: st
   return `viz.cx/@${post.author}/${post.slug}${commentId ? `#c-${commentId}` : ''}`
 }
 
+// Lives here, not in a 'use client' file: server components call it too.
+export const fmtViz = (n: number): string => String(Math.round(n * 1000) / 1000)
+
 interface AwardsApiResponse {
   count: number
   initiators: string[]
