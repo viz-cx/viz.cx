@@ -1,16 +1,19 @@
 import { notFound } from 'next/navigation'
-import { isLang, t } from '@/lib/i18n'
-import { listPosts, publicPostFilter } from '@/lib/queries'
+import { isLang, t as tr } from '@/lib/i18n'
+import { listPosts, parseListing, publicPostFilter } from '@/lib/queries'
+import { getSessionAccount } from '@/lib/session'
 import { sql } from '@/lib/db'
-import PostCard from '@/components/post-card'
-export default async function TagPage({ params }: { params: Promise<{ lang: string; tag: string }> }) {
-  const { lang, tag } = await params
+import PostList from '@/components/post-list'
+export default async function TagPage({ params, searchParams }: { params: Promise<{ lang: string; tag: string }>; searchParams: Promise<{ page?: string; sort?: string; t?: string }> }) {
+  const { lang, tag: raw } = await params
   if (!isLang(lang)) notFound()
-  const items = await listPosts(sql`${publicPostFilter(lang)} and ${tag.toLowerCase()} = any(tags)`, 1, 50)
+  const tag = decodeURIComponent(raw).toLowerCase()
+  const { sort, t, page } = parseListing(await searchParams)
+  const items = await listPosts(sql`${publicPostFilter(lang)} and ${tag} = any(tags)`, page, 20, { sort, t, me: await getSessionAccount() })
   return (
     <div className="flex flex-col gap-3">
       <h1 className="text-2xl font-bold">#{tag}</h1>
-      {items.length === 0 ? <p className="opacity-60">{t(lang, 'tag.empty')}</p> : items.map(p => <PostCard key={p.id} post={p} lang={lang} />)}
+      <PostList lang={lang} path={`/tag/${encodeURIComponent(tag)}`} sort={sort} window={t} page={page} items={items} empty={tr(lang, 'tag.empty')} />
     </div>
   )
 }

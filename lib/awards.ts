@@ -1,8 +1,8 @@
 /** Award memo format (language-independent): the canonical post path with no
  * `lang` segment, so an award to the same post from any locale link counts
  * toward the same total. */
-export function awardMemo(post: { author: string; slug: string }): string {
-  return `viz.cx/@${post.author}/${post.slug}`
+export function awardMemo(post: { author: string; slug: string }, commentId?: string): string {
+  return `viz.cx/@${post.author}/${post.slug}${commentId ? `#c-${commentId}` : ''}`
 }
 
 interface AwardsApiResponse {
@@ -15,11 +15,11 @@ interface AwardsApiResponse {
  * API can't price SHARES (node unreachable) — indistinguishable from our own
  * failure fallback, which is intentional: a broken/unreachable award API must
  * never crash the post page, only show a zero. */
-export async function fetchAwardTotals(memo: string, receiver: string): Promise<{ count: number; totalViz: number | null }> {
+export async function fetchAwardTotals(memo: string, receiver: string, fresh = false): Promise<{ count: number; totalViz: number | null }> {
   try {
     const base = process.env.API_BASE ?? 'https://api.viz.cx'
     const url = `${base}/awards?receiver=${encodeURIComponent(receiver)}&memo=${encodeURIComponent(memo)}`
-    const res = await fetch(url, { next: { revalidate: 60 } })
+    const res = await fetch(url, fresh ? { cache: 'no-store' } : { next: { revalidate: 60 } })
     if (!res.ok) return { count: 0, totalViz: null }
     const j = await res.json() as Partial<AwardsApiResponse>
     if (typeof j.count !== 'number') return { count: 0, totalViz: null }

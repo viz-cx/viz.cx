@@ -6,15 +6,18 @@ import { wif as toWif } from '@viz-cx/core'
 import { useWallet } from '@/lib/wallet'
 import { t, langHref } from '@/lib/i18n'
 import type { Lang } from '@/lib/types'
-import { awardMemo } from '@/lib/awards'
 import { awardAccount } from '@/lib/award-broadcast'
 
 const PRESETS = [10, 25, 50, 100]
+export const fmtViz = (n: number): string => String(Math.round(n * 1000) / 1000)
 
-export default function AwardButton({ post, lang, totals }: {
-  post: { author: string; slug: string }
+export default function AwardButton({ receiver, memo, target, lang, totals, compact = false }: {
+  receiver: string
+  memo: string
+  target: { kind: 'post' | 'comment'; id: string }   // which cached totals to re-read afterwards
   lang: Lang
   totals: { count: number; totalViz: number | null }
+  compact?: boolean
 }) {
   const { account, keyFor } = useWallet()
   const router = useRouter()
@@ -32,26 +35,29 @@ export default function AwardButton({ post, lang, totals }: {
     try {
       const key = account ? await keyFor(account) : null
       if (!account || !key) throw new Error('wallet key unavailable')
-      await awardAccount(toWif(key), account, post.author, clampedPct, awardMemo(post))
+      await awardAccount(toWif(key), account, receiver, clampedPct, memo)
       setOpen(false)
-      router.refresh()
+      // The indexer only sees irreversible blocks, so the new total lands some
+      // seconds after the broadcast: re-read now and twice more.
+      const sync = () => fetch('/api/awards/refresh', { method: 'POST', body: JSON.stringify(target) }).then(() => router.refresh()).catch(() => {})
+      sync(); setTimeout(sync, 20_000); setTimeout(sync, 90_000)
     } catch (e) { setErr(e instanceof Error ? e.message : 'failed') } finally { setBusy(false) }
   }
 
   return (
-    <div className="mt-4 flex flex-col gap-2 text-sm">
+    <div className={compact ? 'flex flex-wrap items-center gap-2 text-xs' : 'mt-4 flex flex-col gap-2 text-sm'}>
       <p className="opacity-80">
-        🏆 {totals.count} {t(lang, 'post.awardsLabel')}
-        {totals.totalViz !== null ? ` · ${totals.totalViz} VIZ` : ''}
+        🏆 {totals.count}{compact ? '' : ` ${t(lang, 'post.awardsLabel')}`}
+        {totals.totalViz ? ` · ${fmtViz(totals.totalViz)} VIZ` : compact ? '' : totals.totalViz !== null ? ' · 0 VIZ' : ''}
       </p>
       {account === null ? (
-        <Link href={langHref(lang, '/login')} className="w-fit underline">{t(lang, 'post.award')}</Link>
-      ) : !open ? (
-        <button onClick={() => setOpen(true)} className="w-fit rounded bg-white text-black px-3 py-1 text-sm">
+        <Link href={langHref(lang, '/login')} className={compact ? 'opacity-60 hover:opacity-100' : 'w-fit underline'}>{t(lang, 'post.award')}</Link>
+      ) : account === receiver ? null : !open ? (
+        <button onClick={() => setOpen(true)} className={compact ? 'opacity-60 hover:opacity-100' : 'w-fit rounded bg-white text-black px-3 py-1 text-sm'}>
           {t(lang, 'post.award')}
         </button>
       ) : (
-        <form onSubmit={submit} className="flex max-w-xs flex-col gap-2">
+        <form onSubmit={submit} className="flex w-full max-w-xs flex-col gap-2">
           <div className="flex flex-wrap gap-2">
             {PRESETS.map(p => (
               <button

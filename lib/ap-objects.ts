@@ -45,7 +45,8 @@ export function articleOf(ctx: UriCtx, post: Post): Article {
     // Mastodon shows name + summary + url; Ghost/WriteFreely/Friendica render content.
     name: post.title,
     summary: post.excerpt || null,
-    content: renderBlocks(post.blocks),
+    // A link post leads with its link, so remote readers get the URL too.
+    content: (post.url ? `<p><a href="${escapeHtml(post.url)}">${escapeHtml(post.url)}</a></p>` : '') + renderBlocks(post.blocks),
     mediaType: 'text/html',
     published: at(post.createdAt),
     updated: at(post.updatedAt),

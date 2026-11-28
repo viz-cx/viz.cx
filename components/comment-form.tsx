@@ -34,7 +34,7 @@ export function CommentForm({ postId, parentId, lang, onPosted }: { postId: stri
 export function ReplyToggle({ postId, parentId, lang }: { postId: string; parentId: string; lang: Lang }) {
   const [open, setOpen] = useState(false)
   return (
-    <div className="mt-1">
+    <div className="min-w-0 flex-1">
       <button onClick={() => setOpen(o => !o)} className="text-xs opacity-60 hover:opacity-100">
         {t(lang, open ? 'comments.cancel' : 'comments.reply')}
       </button>

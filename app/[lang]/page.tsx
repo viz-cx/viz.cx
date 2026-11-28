@@ -1,17 +1,12 @@
-import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { isLang, langHref, t } from '@/lib/i18n'
-import { listPosts, publicPostFilter } from '@/lib/queries'
-import PostCard from '@/components/post-card'
-export default async function Home({ params, searchParams }: { params: Promise<{ lang: string }>; searchParams: Promise<{ page?: string }> }) {
+import { isLang } from '@/lib/i18n'
+import { listPosts, parseListing, publicPostFilter } from '@/lib/queries'
+import { getSessionAccount } from '@/lib/session'
+import PostList from '@/components/post-list'
+export default async function Home({ params, searchParams }: { params: Promise<{ lang: string }>; searchParams: Promise<{ page?: string; sort?: string; t?: string }> }) {
   const { lang } = await params
   if (!isLang(lang)) notFound()
-  const page = Number((await searchParams).page ?? 1)
-  const items = await listPosts(publicPostFilter(lang), page)
-  return (
-    <div className="flex flex-col gap-3">
-      {items.map(p => <PostCard key={p.id} post={p} lang={lang} />)}
-      {items.length === 20 && <Link href={langHref(lang, `/?page=${page + 1}`)} className="mt-4 text-sm opacity-75">{t(lang, 'nav.older')}</Link>}
-    </div>
-  )
+  const { sort, t, page } = parseListing(await searchParams)
+  const items = await listPosts(publicPostFilter(lang), page, 20, { sort, t, me: await getSessionAccount() })
+  return <PostList lang={lang} path="/" sort={sort} window={t} page={page} items={items} />
 }

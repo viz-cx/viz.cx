@@ -107,4 +107,42 @@ create table if not exists ap_remote_posts (
   published_at timestamptz not null
 );
 create index if not exists ap_remote_posts_actor_idx on ap_remote_posts (actor_id, published_at desc);
+-- Link aggregator: a post may point at an external URL; posts and comments
+-- carry a denormalized score kept in step with votes by lib/votes.ts.
+alter table posts add column if not exists url text;
+alter table posts add column if not exists score integer not null default 0;
+alter table comments add column if not exists score integer not null default 0;
+create table if not exists votes (
+  kind text not null check (kind in ('post','comment')),
+  target_id bigint not null,
+  account text not null,
+  value smallint not null check (value in (-1, 1)),
+  created_at timestamptz not null default now(),
+  primary key (kind, target_id, account)
+);
+create index if not exists posts_url_idx on posts (url) where url is not null;
+-- VIZ award totals, cached from the chain indexer (lib/award-cache.ts) so
+-- listings can show and rank by them without one API call per card.
+alter table posts add column if not exists award_count integer not null default 0;
+alter table posts add column if not exists award_viz double precision not null default 0;
+alter table comments add column if not exists award_count integer not null default 0;
+alter table comments add column if not exists award_viz double precision not null default 0;
+-- Communities. The owner is always a moderator; other mods are members with role 'mod'.
+create table if not exists communities (
+  name text primary key check (name ~ '^[a-z0-9_]{3,21}$'),
+  title text not null,
+  description text not null default '',
+  owner text not null,
+  created_at timestamptz not null default now()
+);
+create table if not exists community_members (
+  community text not null references communities(name),
+  account text not null,
+  role text not null default 'member' check (role in ('member','mod')),
+  created_at timestamptz not null default now(),
+  primary key (community, account)
+);
+create index if not exists community_members_account_idx on community_members (account);
+alter table posts add column if not exists community text references communities(name);
+create index if not exists posts_community_idx on posts (community, created_at desc) where community is not null;
 `

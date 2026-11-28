@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { canDeleteComment, validateComment } from '../lib/comment-io'
+import { canDeleteComment, threadOf, validateComment } from '../lib/comment-io'
 const id = '42'
 describe('validateComment', () => {
   it('accepts trimmed body', () => expect(validateComment({ postId: id, body: '  hi  ' })?.body).toBe('hi'))
@@ -29,4 +29,19 @@ describe('canDeleteComment', () => {
   it('a stranger may not', () => expect(canDeleteComment('eve', local, '')).toBe(false))
   it('a remote actor name colliding with an account does not grant delete', () =>
     expect(canDeleteComment('x@m.example', remote, '')).toBe(false))
+})
+
+describe('threadOf', () => {
+  const c = (id: string, parentId: string | null, score = 0, deleted = false) =>
+    ({ id, parentId, score, createdAt: new Date(Number(id) * 1000), deletedAt: deleted ? new Date() : null })
+  it('orders siblings best first, then oldest first', () => {
+    const t = threadOf([c('1', null), c('2', null, 5), c('3', null)])
+    expect(t.get(null)!.map(x => x.id)).toEqual(['2', '1', '3'])
+  })
+  it('keeps a deleted comment only while a live reply hangs off it', () => {
+    const t = threadOf([c('1', null, 0, true), c('2', '1', 0, true), c('3', '2'), c('4', null, 0, true), c('5', '4', 0, true)])
+    expect(t.get(null)!.map(x => x.id)).toEqual(['1'])
+    expect(t.get('1')!.map(x => x.id)).toEqual(['2'])
+    expect(t.get('4')).toEqual([])
+  })
 })
