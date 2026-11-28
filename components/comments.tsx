@@ -27,7 +27,7 @@ export default async function Comments({ post, lang, me, isMod }: { post: Pick<P
           </p>
           <p className="mt-1 text-sm whitespace-pre-wrap break-words">{c.body}</p>
           <div className="mt-2 flex flex-wrap items-start gap-x-3 gap-y-1">
-            <VoteButtons kind="comment" id={c.id} score={c.score} myVote={c.myVote ?? null} lang={lang} row />
+            <VoteButtons kind="comment" id={c.id} score={c.score} myVote={c.myVote ?? null} lang={lang} row author={c.remoteActor ? null : c.author} memo={awardMemo(post, c.id)} />
             {/* Fediverse commenters have no VIZ account to award. */}
             {!c.remoteActor && <AwardButton compact receiver={c.author} memo={awardMemo(post, c.id)} target={{ kind: 'comment', id: c.id }} lang={lang}
               totals={{ count: c.awardCount, totalViz: c.awardViz }} />}

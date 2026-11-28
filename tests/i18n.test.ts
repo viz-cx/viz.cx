@@ -8,6 +8,9 @@ describe('i18n', () => {
     expect(langHref('ru', '/feed')).toBe('/ru/feed')
     expect(langHref('ru', '/')).toBe('/ru')
   })
+  it('vote arrows state what a click costs, in both languages', () => {
+    for (const l of ['en', 'ru'] as const) { expect(t(l, 'vote.upCost')).toContain('1%'); expect(t(l, 'vote.downCost')).toContain('cx.id') }
+  })
   it('isLang', () => { expect(isLang('ru')).toBe(true); expect(isLang('de')).toBe(false) })
   it('t falls back to key', () => expect(t('en', 'nav.latest')).not.toBe(''))
 })

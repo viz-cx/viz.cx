@@ -44,7 +44,7 @@ export default async function PostPage({ params }: { params: Params }) {
   return (
     <article>
       <div className="flex gap-3">
-        <VoteButtons kind="post" id={post.id} score={post.score} myVote={mine} lang={lang} />
+        <VoteButtons kind="post" id={post.id} score={post.score} myVote={mine} lang={lang} author={post.author} memo={awardMemo(post)} />
         <div className="min-w-0">
           <h1 className="text-3xl font-bold">{post.title}</h1>
           {post.url && <p className="mt-1 break-all text-sm"><a href={post.url} target="_blank" rel="noopener noreferrer nofollow ugc" className="underline">{hostOf(post.url)} ↗</a></p>}

@@ -11,6 +11,9 @@ export const fmtViz = (n: number): string => String(Math.round(n * 1000) / 1000)
 // Votes are awards: an upvote awards the author, a downvote awards this account.
 export const DOWNVOTE_ACCOUNT = 'cx.id'
 export const VOTE_ENERGY_PCT = 1
+/** Who receives the award behind a vote; null when that direction does not exist. */
+export const voteReceiver = (dir: 1 | -1, author: string): string | null =>
+  dir === 1 ? author : author === DOWNVOTE_ACCOUNT ? null : DOWNVOTE_ACCOUNT
 
 export interface AwardTotals { count: number; totalViz: number | null; initiators: string[]; ok: boolean }
 const FAILED: AwardTotals = { count: 0, totalViz: null, initiators: [], ok: false }

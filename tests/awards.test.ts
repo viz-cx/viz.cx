@@ -1,8 +1,14 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { awardMemo, fetchAwardTotals } from '../lib/awards'
+import { awardMemo, fetchAwardTotals, voteReceiver } from '../lib/awards'
 
 it('memo is language-independent canonical path', () =>
   expect(awardMemo({ author: 'alice', slug: 'moy-post' })).toBe('viz.cx/@alice/moy-post'))
+
+it('voteReceiver: up goes to the author, down to cx.id, and cx.id itself cannot be downvoted', () => {
+  expect(voteReceiver(1, 'alice')).toBe('alice')
+  expect(voteReceiver(-1, 'alice')).toBe('cx.id')
+  expect(voteReceiver(-1, 'cx.id')).toBeNull()
+})
 
 const mockFetch = (body: unknown, ok = true) =>
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok, json: async () => body }))

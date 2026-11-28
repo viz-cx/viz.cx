@@ -1,29 +1,57 @@
 'use client'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { wif as toWif } from '@viz-cx/core'
+import { useWallet } from '@/lib/wallet'
 import { t, langHref } from '@/lib/i18n'
 import type { Lang } from '@/lib/types'
-export default function VoteButtons({ kind, id, score, myVote, lang, row = false }: { kind: 'post' | 'comment'; id: string; score: number; myVote: number | null; lang: Lang; row?: boolean }) {
-  const [state, setState] = useState({ score, mine: myVote ?? 0 })
+import { VOTE_ENERGY_PCT, voteReceiver } from '@/lib/awards'
+import { awardAccount, syncAwards } from '@/lib/award-broadcast'
+
+// A vote is an on-chain award: up to the author, down to the tech account. It
+// cannot be undone or flipped, so both arrows lock once this account has voted.
+// `author: null` (a fediverse comment: no VIZ account) shows the score only.
+export default function VoteButtons({ kind, id, score, myVote, lang, row = false, author, memo }: {
+  kind: 'post' | 'comment'; id: string; score: number; myVote: number | null; lang: Lang; row?: boolean
+  author: string | null; memo: string
+}) {
+  const { account, keyFor } = useWallet()
   const router = useRouter()
-  async function vote(dir: 1 | -1) {
+  const [state, setState] = useState({ score, mine: myVote ?? 0 })
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  const sent = useRef(false)   // a double-click must not spend energy twice
+
+  async function vote(dir: 1 | -1, receiver: string) {
+    if (account === null) { router.push(langHref(lang, '/login')); return }
+    if (sent.current || state.mine !== 0) return
+    sent.current = true
     const prev = state
-    const value = prev.mine === dir ? 0 : dir   // clicking the active arrow clears the vote
-    setState({ score: prev.score - prev.mine + value, mine: value })
-    const res = await fetch('/api/votes', { method: 'POST', body: JSON.stringify({ kind, id, value }) }).catch(() => null)
-    if (res?.status === 401) { router.push(langHref(lang, '/login')); return }
-    if (!res?.ok) { setState(prev); return }
-    setState({ score: (await res.json()).score, mine: value })
+    setBusy(true); setErr(null); setState({ score: prev.score + dir, mine: dir })
+    try {
+      const key = await keyFor(account)
+      if (!key) throw new Error('wallet key unavailable')
+      await awardAccount(toWif(key), account, receiver, VOTE_ENERGY_PCT, memo)
+      syncAwards({ kind, id }, () => router.refresh())
+    } catch (e) {
+      sent.current = false
+      setState(prev); setErr(e instanceof Error ? e.message : 'failed')
+    } finally { setBusy(false) }
   }
-  const btn = (dir: 1 | -1) => (
-    <button type="button" onClick={() => vote(dir)} aria-label={t(lang, dir === 1 ? 'vote.up' : 'vote.down')} aria-pressed={state.mine === dir}
-      className={`px-1 leading-none ${state.mine === dir ? (dir === 1 ? 'text-orange-400' : 'text-sky-400') : 'opacity-50 hover:opacity-100'}`}>
-      {dir === 1 ? '▲' : '▼'}
-    </button>
-  )
+  const btn = (dir: 1 | -1) => {
+    const receiver = author === null || account === author ? null : voteReceiver(dir, author)
+    return receiver && (
+      <button type="button" onClick={() => vote(dir, receiver)} disabled={busy || state.mine !== 0}
+        aria-label={t(lang, dir === 1 ? 'vote.up' : 'vote.down')} title={t(lang, dir === 1 ? 'vote.upCost' : 'vote.downCost')} aria-pressed={state.mine === dir}
+        className={`px-1 leading-none ${state.mine === dir ? (dir === 1 ? 'text-orange-400' : 'text-sky-400') : 'opacity-50 enabled:hover:opacity-100'}`}>
+        {dir === 1 ? '▲' : '▼'}
+      </button>
+    )
+  }
   return (
     <div className={`flex shrink-0 items-center text-xs ${row ? 'gap-1' : 'w-8 flex-col gap-0.5'}`}>
       {btn(1)}<span className="tabular-nums font-semibold">{state.score}</span>{btn(-1)}
+      {err && <span role="alert" className="text-red-400">{err}</span>}
     </div>
   )
 }

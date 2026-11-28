@@ -2,14 +2,14 @@ import Link from 'next/link'
 import { langHref, t } from '@/lib/i18n'
 import type { Lang, Post } from '@/lib/types'
 import VoteButtons from './vote-buttons'
-import { fmtViz } from '@/lib/awards'
+import { awardMemo, fmtViz } from '@/lib/awards'
 // Stored URLs passed validatePostInput (http/https only), so they are safe in an href.
 export const hostOf = (url: string): string => new URL(url).hostname.replace(/^www\./, '')
 export default function PostCard({ post, lang, linked = true, actions }: { post: Post; lang: Lang; linked?: boolean; actions?: React.ReactNode }) {
   const page = langHref(lang, `/@${post.author}/${post.slug}`)
   return (
     <div className="flex gap-3 rounded-lg border border-neutral-800 p-4">
-      {linked && <VoteButtons kind="post" id={post.id} score={post.score} myVote={post.myVote ?? null} lang={lang} />}
+      {linked && <VoteButtons kind="post" id={post.id} score={post.score} myVote={post.myVote ?? null} lang={lang} author={post.author} memo={awardMemo(post)} />}
       {/* Only same-origin /media files ever get here (uploads and copied link thumbnails). */}
       {/* eslint-disable-next-line @next/next/no-img-element -- already a small local file; next/image would need a loader for /media */}
       {post.coverImage?.startsWith('/media/') && <img src={post.coverImage} alt="" loading="lazy" className="h-16 w-16 shrink-0 rounded object-cover" />}
