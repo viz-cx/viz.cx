@@ -8,11 +8,18 @@ import type { EditorBlock, EditorDoc, Lang } from './types'
 
 // Voice object with long attribute names folded to short ones. `t`: 't' note, 'p' publication, 'e' encrypted.
 export interface VoiceObj { t: string; d: Record<string, unknown> }
+const TYPES: Record<string, string> = { text: 't', publication: 'p', encoded: 'e' }
 const LONG: Record<string, string> = { text: 't', title: 't', markdown: 'm', description: 'd', image: 'i', reply: 'r', share: 's', beneficiaries: 'b' }
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 const str = (v: unknown) => typeof v === 'string' ? v.trim() : ''
 const clip = (s: string, n: number) => s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s
 const firstLine = (s: string) => s.split('\n').find(l => l.trim())?.trim() ?? ''
+// The Voice client stores text entity-encoded (`&#x28;` for `(`); decode once so our own escaping is the only one.
+const NAMED: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0' }
+const decode = (s: string) => s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e: string) => {
+  const n = e[0] !== '#' ? NaN : e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : Number(e.slice(1))
+  return e[0] === '#' ? (n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : m) : NAMED[e.toLowerCase()] ?? m
+})
 
 /** null for anything unreadable, including encrypted objects (their `d` is a string). */
 export function normalizeVoice(o: unknown): VoiceObj | null {
@@ -20,18 +27,19 @@ export function normalizeVoice(o: unknown): VoiceObj | null {
   const raw = o.d ?? o.data
   if (!isObj(raw)) return null
   const d: Record<string, unknown> = {}
-  for (const [k, v] of Object.entries(raw)) d[LONG[k] ?? k] = v
-  return { t: String(o.t ?? o.type ?? 't'), d }
+  for (const [k, v] of Object.entries(raw)) d[LONG[k] ?? k] = typeof v === 'string' ? decode(v) : v
+  const t = String(o.t ?? o.type ?? 't')
+  return { t: TYPES[t] ?? t, d }
 }
 
 export function parseVizUrl(s: unknown): { account: string; block: number } | null {
-  const m = typeof s === 'string' ? /^viz:\/\/@([a-z0-9.-]{2,25})\/(\d{1,12})\/?$/.exec(s.trim()) : null
+  const m = typeof s === 'string' ? /^viz:\/\/@([a-z0-9.-]{2,25})\/(\d{1,12})(?:\/.*)?$/.exec(s.trim()) : null
   return m ? { account: m[1], block: Number(m[2]) } : null
 }
 
 const inline = (s: string) => escapeHtml(s)
   .replace(/`([^`]+)`/g, '<code>$1</code>')
-  .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2">$1</a>')
+  .replace(/!?\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2">$1</a>')
   .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
   .replace(/(^|[\s(])[*_]([^*_\s][^*_]*?)[*_](?=$|[\s.,!?:;)])/g, '$1<i>$2</i>')
 const autolink = (html: string) => html.replace(/(^|\s|<br>)(https?:\/\/[^\s<]+)/g, '$1<a href="$2">$2</a>')
@@ -52,6 +60,7 @@ export function mdToBlocks(md: string): EditorBlock[] {
     const line = raw.trim()
     let m: RegExpExecArray | null
     if (!line) flush()
+    else if (/^(\*{3,}|-{3,}|_{3,})$/.test(line)) { flush(); out.push({ type: 'delimiter', data: {} }) }
     else if ((m = /^(#{1,6})\s+(.*)$/.exec(line))) { flush(); out.push({ type: 'header', data: { text: inline(m[2]), level: Math.min(m[1].length + 1, 4) } }) }
     // shortcut: images become links (CSP img-src 'self' blocks hot-links); upgrade: saveRemoteImage pass over publications.
     else if ((m = /^!\[([^\]]*)\]\((https?:\/\/\S+?)\)$/.exec(line))) { flush(); out.push({ type: 'paragraph', data: { text: `<a href="${escapeHtml(m[2])}">${escapeHtml(m[1] || m[2])}</a>` } }) }

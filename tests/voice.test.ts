@@ -6,6 +6,7 @@ const v = (o: unknown) => normalizeVoice(o) as VoiceObj
 it('parseVizUrl reads viz://@account/block/ and rejects anything else', () => {
   expect(parseVizUrl('viz://@on1x/81541900/')).toEqual({ account: 'on1x', block: 81541900 })
   expect(parseVizUrl('viz://@on1x/81541900')).toEqual({ account: 'on1x', block: 81541900 })
+  expect(parseVizUrl('viz://@june/36280535/publication//')).toEqual({ account: 'june', block: 36280535 })   // seen on chain
   expect(parseVizUrl('https://x/@a/1/')).toBeNull()
   expect(parseVizUrl('viz://@A!/1/')).toBeNull()
   expect(parseVizUrl(42)).toBeNull()
@@ -15,8 +16,11 @@ it('normalizeVoice folds long names and rejects encrypted objects', () => {
   expect(normalizeVoice({ type: 'p', data: { title: 'T', markdown: 'm', reply: 'viz://@a/1/' } }))
     .toEqual({ t: 'p', d: { t: 'T', m: 'm', r: 'viz://@a/1/' } })
   expect(normalizeVoice({ p: 0, d: { t: 'x' } })?.t).toBe('t')
+  expect(normalizeVoice({ t: 'text', d: { t: 'x' } })?.t).toBe('t')   // seen on chain
   expect(normalizeVoice({ t: 'e', d: 'U2FsdGVkX1...' })).toBeNull()
   expect(normalizeVoice(null)).toBeNull()
+  // The Voice client stores text entity-encoded; decode once, keep unknown entities.
+  expect(normalizeVoice({ d: { t: 'a &#x28;b&#x29; &#95; &amp;lt; &bogus;' } })?.d.t).toBe('a (b) _ &lt; &bogus;')
 })
 
 it('voiceToPost: a note becomes paragraphs with an escaped, clipped first-line title', () => {
@@ -51,8 +55,9 @@ it('voiceToPost: a publication uses its title, markdown and description', () => 
 })
 
 it('mdToBlocks: headers, quotes, lists, image links, inline marks', () => {
-  const b = mdToBlocks('# H1\n### H3\n> q1\n> q2\n\n* a\n* b\n1. one\n![alt](https://i/x.png)\nsee [link](https://e.com) `c` _i_ **b**\n<script>')
-  expect(b.map(x => x.type)).toEqual(['header', 'header', 'quote', 'list', 'list', 'paragraph', 'paragraph'])
+  const b = mdToBlocks('# H1\n### H3\n> q1\n> q2\n\n* a\n* b\n1. one\n![alt](https://i/x.png)\nsee [link](https://e.com) `c` _i_ **b**\n<script>\n\n***\nx ![p](https://i/y.png)')
+  expect(b.map(x => x.type)).toEqual(['header', 'header', 'quote', 'list', 'list', 'paragraph', 'paragraph', 'delimiter', 'paragraph'])
+  expect(b[8].data.text).toBe('x <a href="https://i/y.png">p</a>')
   expect(b[0].data.level).toBe(2)
   expect(b[1].data.level).toBe(4)
   expect(b[2].data.text).toBe('q1<br>q2')
